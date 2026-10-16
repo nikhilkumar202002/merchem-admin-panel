@@ -11,7 +11,6 @@ import {
   sendTdsRequestApi,
   updateTdsRequestStatusApi,
   sendTdsRequestEmailApi,
-  deleteTdsRequestApi,
 } from "../../utils/tdsRequest";
 import {
   FileCheck,
@@ -29,7 +28,6 @@ import {
   ChevronLeft,
   ChevronRight,
   Eye,
-  Trash2,
   Copy,
   ExternalLink,
   Download,
@@ -40,6 +38,8 @@ import {
   Mail,
   ShieldCheck,
   Package,
+  MapPin,
+  Phone,
 } from "lucide-react";
 
 export interface TdsRequestItem {
@@ -50,85 +50,198 @@ export interface TdsRequestItem {
   email?: string;
   company: string;
   phone?: string;
+  location?: string;
   message?: string;
   productId: string;
   productName: string;
+  productSlug?: string;
   category: string;
   subcategory: string;
   tdsFileName: string;
   tdsVersion: string;
   tdsAvailable: boolean;
+  tdsUrl?: string | null;
+  tdsDownloadUrl?: string | null;
   requestDate: string;
   timestamp: number;
   status: "Pending" | "Sending" | "Sent" | "Failed";
+  sentAt?: string | null;
   lastAttemptDate?: string;
   failureReason?: string;
   attemptCount: number;
 }
 
-const initialTdsRequests: TdsRequestItem[] = [];
+const formatDate = (dateStr?: string | null): string => {
+  if (!dateStr) return "";
+  try {
+    const d = new Date(dateStr);
+    if (isNaN(d.getTime())) return dateStr;
+    return d.toLocaleString("en-US", {
+      month: "short",
+      day: "numeric",
+      year: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+    });
+  } catch {
+    return dateStr;
+  }
+};
 
 const mapApiItemToTdsRequest = (item: any): TdsRequestItem => {
+  const customer = item.customer || {};
+  const product = item.product || {};
+  const tds = item.tds || {};
+
+  const customerName =
+    customer.name ||
+    item.name ||
+    item.customer_name ||
+    item.customerName ||
+    "N/A";
+
+  const customerEmail =
+    customer.email ||
+    item.email ||
+    item.customer_email ||
+    item.customerEmail ||
+    "";
+
+  const company =
+    customer.company_name ||
+    item.company_name ||
+    item.company ||
+    "Independent Buyer";
+
+  const phone = customer.phone || item.phone || "";
+  const location = customer.location || item.location || "";
+  const message = item.message || "";
+
+  const productId = String(product.id || item.product_id || item.productId || "");
+  const productName = product.name || item.product_name || item.productName || "Product";
+  const productSlug = product.slug || item.product_slug || "";
+  const category =
+    product.category?.name ||
+    item.category_name ||
+    item.category ||
+    "General";
+  const subcategory =
+    product.subcategory?.name ||
+    item.subcategory_name ||
+    item.subcategory ||
+    "";
+
+  const isTdsAvailable =
+    typeof tds.available === "boolean"
+      ? tds.available
+      : typeof item.tds_available === "boolean"
+      ? item.tds_available
+      : Boolean(tds.file_name || product.tds_document);
+
+  const tdsFileName =
+    tds.file_name ||
+    item.tds_file_name ||
+    product.tds_document ||
+    item.tdsFileName ||
+    (isTdsAvailable ? "Document.pdf" : "No TDS Document");
+
+  const rawVersion = tds.version || item.tds_version || product.tds_version || item.tdsVersion;
+  const tdsVersion = rawVersion
+    ? String(rawVersion).startsWith("v")
+      ? String(rawVersion)
+      : `v${rawVersion}`
+    : "v1.0";
+
+  const tdsUrl = tds.url || tds.download_url || null;
+  const tdsDownloadUrl = tds.download_url || tds.url || null;
+
+  const rawStatus = String(item.status || "pending").toLowerCase();
+  const status: "Pending" | "Sending" | "Sent" | "Failed" =
+    rawStatus === "sent"
+      ? "Sent"
+      : rawStatus === "failed"
+      ? "Failed"
+      : rawStatus === "sending"
+      ? "Sending"
+      : "Pending";
+
+  const requestDate = item.created_at ? formatDate(item.created_at) : (item.requestDate || "Just now");
+  const timestamp = item.created_at ? new Date(item.created_at).getTime() : (item.timestamp || Date.now());
+
+  let lastAttemptDate = item.last_attempt_date || item.lastAttemptDate;
+  if (!lastAttemptDate) {
+    if (status === "Sent" && item.sent_at) {
+      lastAttemptDate = formatDate(item.sent_at);
+    } else if (status === "Failed" && item.updated_at) {
+      lastAttemptDate = formatDate(item.updated_at);
+    } else if (item.updated_at && item.updated_at !== item.created_at) {
+      lastAttemptDate = formatDate(item.updated_at);
+    }
+  }
+
+  const failureReason = item.failure_reason || item.failureReason || undefined;
+  const attemptCount =
+    item.attempt_count ??
+    item.attemptCount ??
+    (status === "Sent" || status === "Failed" ? 1 : 0);
+
+  const referenceNumber =
+    item.reference_number ||
+    item.referenceNumber ||
+    (item.id ? `TDS-${String(item.id).padStart(4, "0")}` : `TDS-${Date.now()}`);
+
   return {
-    id: String(item.id || item.reference_number || Date.now()),
-    referenceNumber: item.reference_number || item.referenceNumber || `TDS-${item.id}`,
-    customerName: item.name || item.customer_name || item.customerName || "N/A",
-    customerEmail: item.email || item.customer_email || item.customerEmail || "",
-    email: item.email || item.customer_email || item.customerEmail || "",
-    company: item.company_name || item.company || "Independent Buyer",
-    phone: item.phone || "",
-    message: item.message || "",
-    productId: String(item.product_id || item.productId || ""),
-    productName: item.product_name || item.product?.name || item.productName || "Product",
-    category: item.category_name || item.product?.category?.name || item.category || "General",
-    subcategory: item.subcategory_name || item.product?.subcategory?.name || item.subcategory || "General",
-    tdsFileName: item.tds_file_name || item.product?.tds_document || item.tdsFileName || "Document.pdf",
-    tdsVersion: item.tds_version || item.product?.tds_version || item.tdsVersion || "v1.0",
-    tdsAvailable: item.tds_available ?? (!!(item.product?.tds_document || item.tdsFileName)),
-    requestDate: item.created_at ? new Date(item.created_at).toLocaleString() : (item.requestDate || "Just now"),
-    timestamp: item.created_at ? new Date(item.created_at).getTime() : (item.timestamp || Date.now()),
-    status: (item.status === "sent" ? "Sent" : item.status === "failed" ? "Failed" : item.status === "sending" ? "Sending" : "Pending"),
-    lastAttemptDate: item.last_attempt_date || item.lastAttemptDate,
-    failureReason: item.failure_reason || item.failureReason,
-    attemptCount: item.attempt_count ?? item.attemptCount ?? 0,
+    id: String(item.id || referenceNumber),
+    referenceNumber,
+    customerName,
+    customerEmail,
+    email: customerEmail,
+    company,
+    phone,
+    location,
+    message,
+    productId,
+    productName,
+    productSlug,
+    category,
+    subcategory,
+    tdsFileName,
+    tdsVersion,
+    tdsAvailable: isTdsAvailable,
+    tdsUrl,
+    tdsDownloadUrl,
+    requestDate,
+    timestamp,
+    status,
+    sentAt: item.sent_at || null,
+    lastAttemptDate,
+    failureReason,
+    attemptCount,
   };
 };
 
 export default function TdsRequestsPage() {
   const [requests, setRequests] = useState<TdsRequestItem[]>([]);
   const [isLoading, setIsLoading] = useState(false);
+  const [paginationMeta, setPaginationMeta] = useState<{
+    current_page: number;
+    per_page: number;
+    total: number;
+    last_page: number;
+  }>({
+    current_page: 1,
+    per_page: 10,
+    total: 0,
+    last_page: 1,
+  });
 
-  // Fetch TDS Requests from backend API on mount
-  useEffect(() => {
-    let isMounted = true;
-    const loadTdsRequests = async () => {
-      setIsLoading(true);
-      try {
-        const res = await getTdsRequestsApi();
-        const rawList = Array.isArray(res) ? res : res?.data || res?.items || [];
-        if (isMounted) {
-          setRequests(rawList.map(mapApiItemToTdsRequest));
-        }
-      } catch (err) {
-        console.warn("Could not fetch TDS requests from API:", err);
-      } finally {
-        if (isMounted) setIsLoading(false);
-      }
-    };
-
-    loadTdsRequests();
-    return () => {
-      isMounted = false;
-    };
-  }, []);
+  const [currentPage, setCurrentPage] = useState(1);
+  const [perPage, setPerPage] = useState(10);
 
   // Filter States
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedProduct, setSelectedProduct] = useState("All");
   const [selectedStatus, setSelectedStatus] = useState<"All" | "Pending" | "Sending" | "Sent" | "Failed">("All");
-
-  // Selection Checkboxes
-  const [selectedIds, setSelectedIds] = useState<string[]>([]);
 
   // Selected Drawer State
   const [activeRequest, setActiveRequest] = useState<TdsRequestItem | null>(null);
@@ -137,17 +250,16 @@ export default function TdsRequestsPage() {
   const [sendTargetRequest, setSendTargetRequest] = useState<TdsRequestItem | null>(null);
   const [isSendingProcess, setIsSendingProcess] = useState(false);
 
-  // Delete Confirm Modal State
-  const [deleteTarget, setDeleteTarget] = useState<TdsRequestItem | null>(null);
-  const [isBulkDeleteModalOpen, setIsBulkDeleteModalOpen] = useState(false);
-
   // Public Form Modal Demo Simulation State
   const [isPublicModalDemoOpen, setIsPublicModalDemoOpen] = useState(false);
   const [demoFormData, setDemoFormData] = useState({
+    productId: 2,
+    productName: "VULCURE MBTS",
     fullName: "",
     email: "",
     company: "",
     phone: "",
+    location: "",
     message: "",
   });
   const [demoSubmitSuccess, setDemoSubmitSuccess] = useState<string | null>(null);
@@ -159,6 +271,66 @@ export default function TdsRequestsPage() {
     setToastMessage(msg);
     setTimeout(() => setToastMessage(null), 3500);
   };
+
+  // Fetch TDS Requests from backend API
+  const fetchRequests = async (page = currentPage, pageSize = perPage) => {
+    setIsLoading(true);
+    try {
+      const params: Record<string, any> = {
+        page,
+        per_page: pageSize,
+      };
+
+      const res: any = await getTdsRequestsApi(params);
+      const rawList = Array.isArray(res)
+        ? res
+        : Array.isArray(res?.data)
+        ? res.data
+        : Array.isArray(res?.data?.data)
+        ? res.data.data
+        : res?.items || [];
+
+      const mapped = rawList.map(mapApiItemToTdsRequest);
+      setRequests(mapped);
+
+      // Keep activeRequest in sync if drawer is open
+      setActiveRequest((prev) => {
+        if (!prev) return null;
+        const updated = mapped.find((item: TdsRequestItem) => item.id === prev.id);
+        return updated || prev;
+      });
+
+      if (res?.meta) {
+        setPaginationMeta(res.meta);
+        setCurrentPage(res.meta.current_page || page);
+      } else {
+        setPaginationMeta({
+          current_page: page,
+          per_page: pageSize,
+          total: rawList.length,
+          last_page: 1,
+        });
+      }
+    } catch (err: any) {
+      console.warn("Could not fetch TDS requests from API:", err);
+      showToast(err?.message || "Could not fetch TDS requests from API");
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchRequests(1, perPage);
+  }, []);
+
+  // Dynamically extract unique products from requests
+  const productOptions = useMemo(() => {
+    const set = new Set<string>();
+    requests.forEach((r) => {
+      if (r.productName) set.add(r.productName);
+    });
+    return Array.from(set).sort();
+  }, [requests]);
 
   // KPI Summary Statistics
   const stats = useMemo(() => {
@@ -172,12 +344,15 @@ export default function TdsRequestsPage() {
   // Derived Filtered List
   const filteredRequests = useMemo(() => {
     return requests.filter((item) => {
+      const q = searchQuery.toLowerCase().trim();
       const matchesSearch =
-        item.customerName.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        item.customerEmail.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        item.company.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        item.referenceNumber.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        item.productName.toLowerCase().includes(searchQuery.toLowerCase());
+        !q ||
+        item.customerName.toLowerCase().includes(q) ||
+        item.customerEmail.toLowerCase().includes(q) ||
+        item.company.toLowerCase().includes(q) ||
+        item.referenceNumber.toLowerCase().includes(q) ||
+        item.productName.toLowerCase().includes(q) ||
+        (item.location && item.location.toLowerCase().includes(q));
 
       const matchesProduct =
         selectedProduct === "All" || item.productName === selectedProduct;
@@ -196,21 +371,6 @@ export default function TdsRequestsPage() {
     setSelectedStatus("All");
   };
 
-  // Checkbox Handlers
-  const handleSelectAll = (checked: boolean) => {
-    if (checked) {
-      setSelectedIds(filteredRequests.map((r) => r.id));
-    } else {
-      setSelectedIds([]);
-    }
-  };
-
-  const handleSelectRow = (id: string, e?: React.SyntheticEvent) => {
-    if (e) e.stopPropagation();
-    setSelectedIds((prev) =>
-      prev.includes(id) ? prev.filter((i) => i !== id) : [...prev, id]
-    );
-  };
 
   // Execute Email Delivery (Server Transactional API)
   const handleConfirmSendTds = async () => {
@@ -225,127 +385,60 @@ export default function TdsRequestsPage() {
     setIsSendingProcess(true);
 
     try {
-      await sendTdsRequestApi(sendTargetRequest.id);
-    } catch (err) {
-      console.warn("Send API fallback to local state update:", err);
-    }
-
-    setTimeout(() => {
-      setRequests((prev) =>
-        prev.map((r) => {
-          if (r.id === sendTargetRequest.id) {
-            return {
-              ...r,
-              status: "Sent",
-              lastAttemptDate: "Just now",
-              attemptCount: r.attemptCount + 1,
-              failureReason: undefined,
-            };
-          }
-          return r;
-        })
-      );
-
-      if (activeRequest?.id === sendTargetRequest.id) {
-        setActiveRequest((prev) =>
-          prev
-            ? {
-                ...prev,
-                status: "Sent",
-                lastAttemptDate: "Just now",
-                attemptCount: prev.attemptCount + 1,
-                failureReason: undefined,
-              }
-            : null
-        );
-      }
-
+      const res: any = await sendTdsRequestApi(sendTargetRequest.id);
+      showToast(res?.message || `TDS PDF "${sendTargetRequest.tdsFileName}" sent to ${sendTargetRequest.customerEmail}!`);
+      await fetchRequests(currentPage, perPage);
+    } catch (err: any) {
+      console.error("Send TDS Error:", err);
+      const errMsg =
+        err?.data?.failure_reason ||
+        err?.message ||
+        err?.error ||
+        "Failed to dispatch TDS email.";
+      showToast(`Error: ${errMsg}`);
+      await fetchRequests(currentPage, perPage);
+    } finally {
       setIsSendingProcess(false);
-      showToast(`TDS PDF "${sendTargetRequest.tdsFileName}" sent to ${sendTargetRequest.customerEmail}!`);
       setSendTargetRequest(null);
-    }, 1000);
+    }
   };
 
-  // Single Delete Confirm
-  const handleConfirmSingleDelete = async () => {
-    if (!deleteTarget) return;
-
-    try {
-      await deleteTdsRequestApi(deleteTarget.id);
-    } catch (err) {
-      console.warn("Delete API failed, deleting locally:", err);
-    }
-
-    setRequests((prev) => prev.filter((r) => r.id !== deleteTarget.id));
-    setSelectedIds((prev) => prev.filter((id) => id !== deleteTarget.id));
-    if (activeRequest?.id === deleteTarget.id) {
-      setActiveRequest(null);
-    }
-    showToast(`Deleted request reference ${deleteTarget.referenceNumber}`);
-    setDeleteTarget(null);
-  };
-
-  // Bulk Delete Confirm
-  const handleConfirmBulkDelete = async () => {
-    try {
-      await Promise.all(selectedIds.map((id) => deleteTdsRequestApi(id)));
-    } catch (err) {
-      console.warn("Bulk delete API failed, deleting locally:", err);
-    }
-
-    setRequests((prev) => prev.filter((r) => !selectedIds.includes(r.id)));
-    setSelectedIds([]);
-    setIsBulkDeleteModalOpen(false);
-    showToast("Selected TDS requests deleted successfully!");
-  };
 
   // Handle Public Demo Submission
   const handlePublicDemoSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    const refNum = `TDS-2026-${Math.floor(1000 + Math.random() * 9000)}`;
 
     try {
-      await createPublicTdsRequestApi({
-        product_id: 24,
+      const res: any = await createPublicTdsRequestApi({
+        product_id: demoFormData.productId || 2,
         name: demoFormData.fullName,
         company_name: demoFormData.company,
         email: demoFormData.email,
         phone: demoFormData.phone,
+        location: demoFormData.location,
         message: demoFormData.message,
       });
-    } catch (err) {
-      console.warn("Public API submission fallback to local state:", err);
+
+      setDemoSubmitSuccess(res?.message || "TDS Request submitted successfully!");
+      await fetchRequests(1, perPage);
+    } catch (err: any) {
+      console.warn("Public API submission error:", err);
+      showToast(err?.message || "Failed to submit public request.");
     }
 
-    const newReq: TdsRequestItem = {
-      id: `tds-req-${Date.now()}`,
-      referenceNumber: refNum,
-      customerName: demoFormData.fullName,
-      email: demoFormData.email,
-      customerEmail: demoFormData.email,
-      company: demoFormData.company || "Independent Buyer",
-      phone: demoFormData.phone,
-      message: demoFormData.message,
-      productId: "24",
-      productName: "VULCURE MBT",
-      category: "Rubber Accelerators",
-      subcategory: "Thiazoles",
-      tdsFileName: "Vulcure_MBT_TDS.pdf",
-      tdsVersion: "v1.2",
-      tdsAvailable: true,
-      requestDate: "Just now",
-      timestamp: Date.now(),
-      status: "Pending",
-      attemptCount: 0,
-    };
-
-    setRequests((prev) => [newReq, ...prev]);
-    setDemoSubmitSuccess(`TDS Request submitted! Reference #${refNum}`);
     setTimeout(() => {
       setDemoSubmitSuccess(null);
       setIsPublicModalDemoOpen(false);
-      setDemoFormData({ fullName: "", email: "", company: "", phone: "", message: "" });
-      showToast(`New TDS Request received from ${demoFormData.fullName}!`);
+      setDemoFormData({
+        productId: 2,
+        productName: "VULCURE MBTS",
+        fullName: "",
+        email: "",
+        company: "",
+        phone: "",
+        location: "",
+        message: "",
+      });
     }, 2000);
   };
 
@@ -382,15 +475,30 @@ export default function TdsRequestsPage() {
             </p>
           </div>
 
-          {/* Test Public Modal Trigger */}
-          <button
-            type="button"
-            onClick={() => setIsPublicModalDemoOpen(true)}
-            className="inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-white border border-[#E5E7EB] hover:bg-[#FFF5F7] hover:border-[#980e27]/30 text-[#980e27] text-sm font-semibold rounded-xl transition-all cursor-pointer shadow-2xs shrink-0"
-          >
-            <ShieldCheck className="w-4 h-4 text-[#980e27]" />
-            <span>Test Public Request Form</span>
-          </button>
+          {/* Action buttons Right */}
+          <div className="flex items-center gap-2.5 shrink-0">
+            {/* Refresh Button */}
+            <button
+              type="button"
+              onClick={() => fetchRequests(currentPage, perPage)}
+              disabled={isLoading}
+              className="inline-flex items-center justify-center gap-2 px-3.5 py-2.5 bg-white border border-[#E5E7EB] hover:bg-[#F8FAFA] text-[#172126] text-sm font-semibold rounded-xl transition-all cursor-pointer shadow-2xs shrink-0 disabled:opacity-60"
+              title="Refresh requests from server"
+            >
+              <RefreshCw className={`w-4 h-4 text-[#718096] ${isLoading ? "animate-spin" : ""}`} />
+              <span>Refresh</span>
+            </button>
+
+            {/* Test Public Modal Trigger */}
+            <button
+              type="button"
+              onClick={() => setIsPublicModalDemoOpen(true)}
+              className="inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-white border border-[#E5E7EB] hover:bg-[#FFF5F7] hover:border-[#980e27]/30 text-[#980e27] text-sm font-semibold rounded-xl transition-all cursor-pointer shadow-2xs shrink-0"
+            >
+              <ShieldCheck className="w-4 h-4 text-[#980e27]" />
+              <span>Test Public Request Form</span>
+            </button>
+          </div>
         </div>
 
         {/* ========================================================================= */}
@@ -470,7 +578,7 @@ export default function TdsRequestsPage() {
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search by customer name, email, company or reference..."
+                placeholder="Search by customer, company, location, product, reference..."
                 className="w-full h-10 pl-10 pr-4 bg-[#F3F5F6] text-sm text-[#172126] placeholder-[#718096] rounded-lg border border-transparent outline-hidden focus:border-[#980e27] focus:bg-white focus:ring-2 focus:ring-[#980e27]/20 transition-all"
               />
             </div>
@@ -486,11 +594,11 @@ export default function TdsRequestsPage() {
                   className="bg-transparent text-xs font-medium text-[#172126] outline-hidden cursor-pointer"
                 >
                   <option value="All">All Products</option>
-                  <option value="VULCURE MBT">VULCURE MBT</option>
-                  <option value="VULCURE MBTS">VULCURE MBTS</option>
-                  <option value="VULCURE ZMBT">VULCURE ZMBT</option>
-                  <option value="VULCURE ZDC">VULCURE ZDC</option>
-                  <option value="VULCURE ZDBC">VULCURE ZDBC</option>
+                  {productOptions.map((prod) => (
+                    <option key={prod} value={prod}>
+                      {prod}
+                    </option>
+                  ))}
                 </select>
               </div>
 
@@ -524,30 +632,20 @@ export default function TdsRequestsPage() {
             </div>
           </div>
 
-          {/* Bulk Selection Header Bar */}
-          {selectedIds.length > 0 && (
-            <div className="p-3 bg-[#FFF5F7] border border-[#980e27]/20 rounded-lg flex flex-col sm:flex-row items-center justify-between gap-3 animate-in fade-in duration-150">
-              <span className="text-xs font-semibold text-[#980e27]">
-                {selectedIds.length} request(s) selected
-              </span>
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => setIsBulkDeleteModalOpen(true)}
-                  className="px-3 py-1 bg-[#980e27] hover:bg-[#7A0B1F] text-white text-xs font-semibold rounded-md transition-colors cursor-pointer shadow-xs"
-                >
-                  Delete Selected
-                </button>
-              </div>
-            </div>
-          )}
         </div>
 
         {/* ========================================================================= */}
         {/* 4. TDS REQUESTS DATA TABLE                                                */}
         {/* ========================================================================= */}
         <div className="bg-white rounded-xl border border-[#E5E7EB] shadow-2xs overflow-hidden">
-          {filteredRequests.length === 0 ? (
+          {isLoading && requests.length === 0 ? (
+            /* Loading State */
+            <div className="p-16 text-center space-y-3">
+              <RefreshCw className="w-8 h-8 text-[#980e27] animate-spin mx-auto" />
+              <p className="text-sm font-bold text-[#172126]">Loading TDS Requests...</p>
+              <p className="text-xs text-[#718096]">Fetching the latest submissions from Merchem server.</p>
+            </div>
+          ) : filteredRequests.length === 0 ? (
             /* Empty State */
             <div className="p-12 text-center space-y-4">
               <div className="w-12 h-12 rounded-full bg-[#FFF5F7] text-[#980e27] flex items-center justify-center mx-auto border border-[#980e27]/20">
@@ -573,19 +671,6 @@ export default function TdsRequestsPage() {
               <table className="w-full text-left border-collapse">
                 <thead>
                   <tr className="bg-[#F8FAFA] border-b border-[#E5E7EB]">
-                    {/* Checkbox Header */}
-                    <th className="py-3.5 px-4 w-10 text-center">
-                      <input
-                        type="checkbox"
-                        checked={
-                          selectedIds.length === filteredRequests.length &&
-                          filteredRequests.length > 0
-                        }
-                        onChange={(e) => handleSelectAll(e.target.checked)}
-                        className="w-4 h-4 rounded-xs border-[#DDE3E0] text-[#980e27] focus:ring-[#980e27]/20 accent-[#980e27] cursor-pointer"
-                      />
-                    </th>
-
                     {/* Reference & Customer */}
                     <th className="py-3.5 px-5 text-xs font-semibold text-[#718096] uppercase tracking-wider min-w-[200px]">
                       Customer & Reference
@@ -593,7 +678,7 @@ export default function TdsRequestsPage() {
 
                     {/* Company */}
                     <th className="py-3.5 px-5 text-xs font-semibold text-[#718096] uppercase tracking-wider">
-                      Company
+                      Company & Location
                     </th>
 
                     {/* Requested Product */}
@@ -623,25 +708,12 @@ export default function TdsRequestsPage() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#E5E7EB]">
-                  {filteredRequests.map((item) => {
-                    const isSelected = selectedIds.includes(item.id);
-                    return (
-                      <tr
-                        key={item.id}
-                        onClick={() => setActiveRequest(item)}
-                        className={`cursor-pointer transition-colors ${
-                          isSelected ? "bg-[#FFF5F7]/40" : "hover:bg-[#F8FAFA]/80"
-                        }`}
-                      >
-                        {/* Checkbox Row */}
-                        <td className="py-4 px-4 text-center" onClick={(e) => e.stopPropagation()}>
-                          <input
-                            type="checkbox"
-                            checked={isSelected}
-                            onChange={(e) => handleSelectRow(item.id, e)}
-                            className="w-4 h-4 rounded-xs border-[#DDE3E0] text-[#980e27] focus:ring-[#980e27]/20 accent-[#980e27] cursor-pointer"
-                          />
-                        </td>
+                  {filteredRequests.map((item) => (
+                    <tr
+                      key={item.id}
+                      onClick={() => setActiveRequest(item)}
+                      className="cursor-pointer transition-colors hover:bg-[#F8FAFA]/80"
+                    >
 
                         {/* Customer & Reference */}
                         <td className="py-4 px-5 text-sm font-medium text-[#172126]">
@@ -651,20 +723,28 @@ export default function TdsRequestsPage() {
                                 {item.customerName}
                               </span>
                               <span className="font-mono text-[10px] text-[#980e27] bg-[#FFF5F7] px-1.5 py-0.5 rounded-sm border border-[#980e27]/15">
-                                {item.referenceNumber}
+                                #{item.referenceNumber}
                               </span>
                             </div>
                             <span className="text-xs text-[#64748B] block">
-                              {item.customerEmail}
+                              {item.customerEmail || "No email provided"}
                             </span>
                           </div>
                         </td>
 
-                        {/* Company */}
+                        {/* Company & Location */}
                         <td className="py-4 px-5 text-xs font-semibold text-[#475569]">
-                          <div className="flex items-center gap-1.5">
-                            <Building className="w-3.5 h-3.5 text-[#718096]" />
-                            <span>{item.company}</span>
+                          <div className="space-y-0.5">
+                            <div className="flex items-center gap-1.5">
+                              <Building className="w-3.5 h-3.5 text-[#718096] shrink-0" />
+                              <span>{item.company}</span>
+                            </div>
+                            {item.location && (
+                              <div className="flex items-center gap-1 text-[11px] text-[#718096] font-normal pl-5">
+                                <MapPin className="w-3 h-3 text-[#718096] shrink-0" />
+                                <span>{item.location}</span>
+                              </div>
+                            )}
                           </div>
                         </td>
 
@@ -676,7 +756,7 @@ export default function TdsRequestsPage() {
                             </span>
                             <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#F1F5F9] text-[#475569] text-[10px] font-semibold">
                               <Tag className="w-3 h-3 text-[#980e27]" />
-                              {item.category}
+                              {item.category} {item.subcategory ? `• ${item.subcategory}` : ""}
                             </span>
                           </div>
                         </td>
@@ -689,17 +769,33 @@ export default function TdsRequestsPage() {
                         {/* TDS Availability Indicator */}
                         <td className="py-4 px-5 text-xs">
                           {item.tdsAvailable ? (
-                            <div className="space-y-0.5">
-                              <span className="inline-flex items-center gap-1 text-[#087F5B] font-semibold bg-[#E6F4EA] px-2 py-0.5 rounded-full text-[11px] border border-[#087F5B]/20">
-                                <FileText className="w-3 h-3" />
-                                {item.tdsFileName}
-                              </span>
+                            <div className="space-y-1">
+                              <div className="flex items-center gap-1.5">
+                                <span className="inline-flex items-center gap-1 text-[#087F5B] font-semibold bg-[#E6F4EA] px-2 py-0.5 rounded-full text-[11px] border border-[#087F5B]/20">
+                                  <FileText className="w-3 h-3" />
+                                  <span className="truncate max-w-[150px]" title={item.tdsFileName}>
+                                    {item.tdsFileName}
+                                  </span>
+                                </span>
+                                {item.tdsUrl && (
+                                  <a
+                                    href={item.tdsUrl}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    onClick={(e) => e.stopPropagation()}
+                                    className="text-[#718096] hover:text-[#980e27] p-1 rounded-sm hover:bg-[#FFF5F7] transition-colors"
+                                    title="Open TDS PDF document"
+                                  >
+                                    <ExternalLink className="w-3 h-3" />
+                                  </a>
+                                )}
+                              </div>
                               <span className="text-[10px] text-[#718096] block font-mono pl-1">
                                 Version {item.tdsVersion}
                               </span>
                             </div>
                           ) : (
-                            <span className="inline-flex items-center gap-1 text-[#E53E3E] font-semibold bg-[#FFF5F5] px-2 py-0.5 rounded-full text-[11px] border border-[#FEB2B2]">
+                            <span className="inline-flex items-center gap-1 text-[#DC2626] font-semibold bg-[#FFF5F5] px-2 py-0.5 rounded-full text-[11px] border border-[#FEB2B2]">
                               <AlertTriangle className="w-3 h-3" />
                               No TDS Uploaded
                             </span>
@@ -708,30 +804,37 @@ export default function TdsRequestsPage() {
 
                         {/* Delivery Status Badges */}
                         <td className="py-4 px-5 text-sm">
-                          <span
-                            className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold ${
-                              item.status === "Pending"
-                                ? "bg-[#FEF3C7] text-[#D97706] border border-[#FDE68A]"
-                                : item.status === "Sending"
-                                ? "bg-[#E0F2FE] text-[#0369A1] border border-[#0369A1]/20"
-                                : item.status === "Sent"
-                                ? "bg-[#E6F4EA] text-[#087F5B] border border-[#087F5B]/20"
-                                : "bg-[#FFF5F5] text-[#E53E3E] border border-[#FEB2B2]"
-                            }`}
-                          >
+                          <div className="space-y-1">
                             <span
-                              className={`w-1.5 h-1.5 rounded-full ${
+                              className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold ${
                                 item.status === "Pending"
-                                  ? "bg-[#D97706]"
+                                  ? "bg-[#FEF3C7] text-[#D97706] border border-[#FDE68A]"
                                   : item.status === "Sending"
-                                  ? "bg-[#0369A1]"
+                                  ? "bg-[#E0F2FE] text-[#0369A1] border border-[#0369A1]/20"
                                   : item.status === "Sent"
-                                  ? "bg-[#087F5B]"
-                                  : "bg-[#E53E3E]"
+                                  ? "bg-[#E6F4EA] text-[#087F5B] border border-[#087F5B]/20"
+                                  : "bg-[#FFF5F5] text-[#DC2626] border border-[#FEB2B2]"
                               }`}
-                            />
-                            {item.status}
-                          </span>
+                            >
+                              <span
+                                className={`w-1.5 h-1.5 rounded-full ${
+                                  item.status === "Pending"
+                                    ? "bg-[#D97706]"
+                                    : item.status === "Sending"
+                                    ? "bg-[#0369A1]"
+                                    : item.status === "Sent"
+                                    ? "bg-[#087F5B]"
+                                    : "bg-[#DC2626]"
+                                }`}
+                              />
+                              {item.status}
+                            </span>
+                            {item.status === "Failed" && item.failureReason && (
+                              <span className="block text-[10px] text-[#DC2626] truncate max-w-[190px]" title={item.failureReason}>
+                                {item.failureReason}
+                              </span>
+                            )}
+                          </div>
                         </td>
 
                         {/* Row Actions */}
@@ -740,7 +843,7 @@ export default function TdsRequestsPage() {
                             <button
                               type="button"
                               onClick={() => setActiveRequest(item)}
-                              className="p-1.5 text-[#718096] hover:text-[#980e27] hover:bg-[#FFF5F7] rounded-md transition-colors"
+                              className="p-1.5 text-[#718096] hover:text-[#980e27] hover:bg-[#FFF5F7] rounded-md transition-colors cursor-pointer"
                               title="View Request Details"
                             >
                               <Eye className="w-4 h-4" />
@@ -753,11 +856,13 @@ export default function TdsRequestsPage() {
                                 item.status === "Sent"
                                   ? "text-[#718096] hover:text-[#087F5B] hover:bg-[#E6F4EA]"
                                   : item.status === "Failed"
-                                  ? "text-[#E53E3E] hover:bg-[#FFF5F5]"
+                                  ? "text-[#DC2626] hover:bg-[#FFF5F5]"
                                   : "text-[#980e27] hover:bg-[#FFF5F7]"
                               } disabled:opacity-40 disabled:cursor-not-allowed`}
                               title={
-                                item.status === "Failed"
+                                !item.tdsAvailable
+                                  ? "Cannot send: No TDS PDF document uploaded"
+                                  : item.status === "Failed"
                                   ? "Retry Delivery"
                                   : item.status === "Sent"
                                   ? "Resend TDS"
@@ -770,19 +875,10 @@ export default function TdsRequestsPage() {
                                 <Send className="w-4 h-4" />
                               )}
                             </button>
-                            <button
-                              type="button"
-                              onClick={() => setDeleteTarget(item)}
-                              className="p-1.5 text-[#718096] hover:text-[#E53E3E] hover:bg-[#FFF5F5] rounded-md transition-colors"
-                              title="Delete Request"
-                            >
-                              <Trash2 className="w-4 h-4" />
-                            </button>
                           </div>
                         </td>
                       </tr>
-                    );
-                  })}
+                  ))}
                 </tbody>
               </table>
             </div>
@@ -792,15 +888,25 @@ export default function TdsRequestsPage() {
           <div className="px-5 py-3.5 border-t border-[#E5E7EB] flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-[#718096]">
             <div className="flex items-center gap-3">
               <span>
-                Showing 1 to {filteredRequests.length} of {requests.length} requests
+                Showing {filteredRequests.length > 0 ? (currentPage - 1) * perPage + 1 : 0} to{" "}
+                {Math.min(currentPage * perPage, paginationMeta.total || filteredRequests.length)} of{" "}
+                {paginationMeta.total || requests.length} requests
               </span>
               <div className="flex items-center gap-1.5">
                 <span className="text-gray-300">|</span>
                 <span>Rows per page:</span>
-                <select className="bg-[#F3F5F6] text-xs font-medium text-[#172126] px-2 py-1 rounded-md outline-hidden border border-[#E5E7EB] cursor-pointer">
-                  <option>10</option>
-                  <option>25</option>
-                  <option>50</option>
+                <select
+                  value={perPage}
+                  onChange={(e) => {
+                    const val = Number(e.target.value);
+                    setPerPage(val);
+                    fetchRequests(1, val);
+                  }}
+                  className="bg-[#F3F5F6] text-xs font-medium text-[#172126] px-2 py-1 rounded-md outline-hidden border border-[#E5E7EB] cursor-pointer"
+                >
+                  <option value={10}>10</option>
+                  <option value={25}>25</option>
+                  <option value={50}>50</option>
                 </select>
               </div>
             </div>
@@ -808,17 +914,22 @@ export default function TdsRequestsPage() {
             <div className="flex items-center gap-2">
               <button
                 type="button"
-                className="p-1.5 border border-[#E5E7EB] rounded-md hover:bg-[#F8FAFA] disabled:opacity-50 cursor-pointer"
-                disabled
+                onClick={() => fetchRequests(currentPage - 1, perPage)}
+                disabled={currentPage <= 1 || isLoading}
+                className="p-1.5 border border-[#E5E7EB] rounded-md hover:bg-[#F8FAFA] disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
+                title="Previous page"
               >
                 <ChevronLeft className="w-4 h-4" />
               </button>
               <span className="px-3 py-1 bg-[#980e27] text-white font-semibold rounded-md">
-                1
+                {currentPage}
               </span>
               <button
                 type="button"
-                className="p-1.5 border border-[#E5E7EB] rounded-md hover:bg-[#F8FAFA] cursor-pointer"
+                onClick={() => fetchRequests(currentPage + 1, perPage)}
+                disabled={currentPage >= (paginationMeta.last_page || 1) || isLoading}
+                className="p-1.5 border border-[#E5E7EB] rounded-md hover:bg-[#F8FAFA] disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
+                title="Next page"
               >
                 <ChevronRight className="w-4 h-4" />
               </button>
@@ -862,7 +973,7 @@ export default function TdsRequestsPage() {
                     activeRequest.status === "Sent"
                       ? "bg-[#E6F4EA] border-[#087F5B]/20 text-[#087F5B]"
                       : activeRequest.status === "Failed"
-                      ? "bg-[#FFF5F5] border-[#FEB2B2] text-[#E53E3E]"
+                      ? "bg-[#FFF5F5] border-[#FEB2B2] text-[#DC2626]"
                       : "bg-[#FEF3C7] border-[#FDE68A] text-[#D97706]"
                   }`}
                 >
@@ -870,7 +981,7 @@ export default function TdsRequestsPage() {
                     {activeRequest.status === "Sent" ? (
                       <CheckCircle2 className="w-5 h-5 text-[#087F5B]" />
                     ) : activeRequest.status === "Failed" ? (
-                      <AlertTriangle className="w-5 h-5 text-[#E53E3E]" />
+                      <AlertTriangle className="w-5 h-5 text-[#DC2626]" />
                     ) : (
                       <Clock className="w-5 h-5 text-[#D97706]" />
                     )}
@@ -880,9 +991,9 @@ export default function TdsRequestsPage() {
                       </span>
                       <span className="text-xs opacity-90">
                         {activeRequest.status === "Sent"
-                          ? `Delivered on ${activeRequest.lastAttemptDate}`
+                          ? `Delivered on ${activeRequest.lastAttemptDate || "Recent"}`
                           : activeRequest.status === "Failed"
-                          ? `Attempt failed on ${activeRequest.lastAttemptDate}`
+                          ? `Attempt failed on ${activeRequest.lastAttemptDate || "Recent"}`
                           : "Awaiting administrator dispatch"}
                       </span>
                     </div>
@@ -895,9 +1006,12 @@ export default function TdsRequestsPage() {
 
                 {/* Failure Reason Alert if Failed */}
                 {activeRequest.status === "Failed" && activeRequest.failureReason && (
-                  <div className="p-3 bg-[#FFF5F5] border border-[#FEB2B2] rounded-xl text-xs text-[#E53E3E] space-y-1">
-                    <span className="font-bold block">Failure Log:</span>
-                    <p>{activeRequest.failureReason}</p>
+                  <div className="p-3 bg-[#FFF5F5] border border-[#FEB2B2] rounded-xl text-xs text-[#DC2626] space-y-1">
+                    <span className="font-bold flex items-center gap-1.5">
+                      <AlertTriangle className="w-4 h-4 text-[#DC2626]" />
+                      Failure Reason:
+                    </span>
+                    <p className="pl-5 text-[#991B1B] font-medium">{activeRequest.failureReason}</p>
                   </div>
                 )}
 
@@ -922,18 +1036,54 @@ export default function TdsRequestsPage() {
                     </div>
                     <div>
                       <span className="text-[#718096] block">Email Address</span>
-                      <span className="font-semibold text-[#172126]">
-                        {activeRequest.customerEmail}
-                      </span>
+                      <div className="flex items-center gap-1.5">
+                        <span className="font-semibold text-[#172126]">
+                          {activeRequest.customerEmail || "N/A"}
+                        </span>
+                        {activeRequest.customerEmail && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              navigator.clipboard.writeText(activeRequest.customerEmail);
+                              showToast("Email copied to clipboard!");
+                            }}
+                            className="p-1 text-[#718096] hover:text-[#980e27] rounded-sm hover:bg-white transition-colors cursor-pointer"
+                            title="Copy email"
+                          >
+                            <Copy className="w-3 h-3" />
+                          </button>
+                        )}
+                      </div>
                     </div>
-                    {activeRequest.phone && (
+                    {activeRequest.phone ? (
                       <div>
                         <span className="text-[#718096] block">Phone Number</span>
+                        <div className="flex items-center gap-1.5">
+                          <span className="font-semibold text-[#172126]">
+                            {activeRequest.phone}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              navigator.clipboard.writeText(activeRequest.phone || "");
+                              showToast("Phone number copied!");
+                            }}
+                            className="p-1 text-[#718096] hover:text-[#980e27] rounded-sm hover:bg-white transition-colors cursor-pointer"
+                            title="Copy phone"
+                          >
+                            <Copy className="w-3 h-3" />
+                          </button>
+                        </div>
+                      </div>
+                    ) : null}
+                    {activeRequest.location ? (
+                      <div>
+                        <span className="text-[#718096] block">Location</span>
                         <span className="font-semibold text-[#172126]">
-                          {activeRequest.phone}
+                          {activeRequest.location}
                         </span>
                       </div>
-                    )}
+                    ) : null}
                   </div>
 
                   {activeRequest.message && (
@@ -962,7 +1112,7 @@ export default function TdsRequestsPage() {
                     <div>
                       <span className="text-[#718096] block">Category / Subcategory</span>
                       <span className="font-semibold text-[#172126]">
-                        {activeRequest.category} ({activeRequest.subcategory})
+                        {activeRequest.category} {activeRequest.subcategory ? `(${activeRequest.subcategory})` : ""}
                       </span>
                     </div>
                   </div>
@@ -980,15 +1130,39 @@ export default function TdsRequestsPage() {
                       </div>
                     </div>
 
-                    <a
-                      href={`/documents/${activeRequest.tdsFileName}`}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="px-3 py-1.5 bg-[#FFF5F7] hover:bg-[#980e27] hover:text-white text-[#980e27] text-xs font-semibold rounded-lg border border-[#980e27]/20 transition-colors inline-flex items-center gap-1"
-                    >
-                      <Download className="w-3.5 h-3.5" />
-                      <span>Preview</span>
-                    </a>
+                    {activeRequest.tdsAvailable && (activeRequest.tdsUrl || activeRequest.tdsDownloadUrl) ? (
+                      <div className="flex items-center gap-2">
+                        {activeRequest.tdsUrl && (
+                          <a
+                            href={activeRequest.tdsUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="px-3 py-1.5 bg-[#FFF5F7] hover:bg-[#980e27] hover:text-white text-[#980e27] text-xs font-semibold rounded-lg border border-[#980e27]/20 transition-colors inline-flex items-center gap-1.5 cursor-pointer"
+                            title="Open TDS PDF"
+                          >
+                            <ExternalLink className="w-3.5 h-3.5" />
+                            <span>View PDF</span>
+                          </a>
+                        )}
+                        {activeRequest.tdsDownloadUrl && (
+                          <a
+                            href={activeRequest.tdsDownloadUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="px-3 py-1.5 bg-white hover:bg-[#F8FAFA] text-[#475569] text-xs font-semibold rounded-lg border border-[#E5E7EB] transition-colors inline-flex items-center gap-1.5 cursor-pointer"
+                            title="Download TDS PDF"
+                          >
+                            <Download className="w-3.5 h-3.5" />
+                            <span>Download</span>
+                          </a>
+                        )}
+                      </div>
+                    ) : (
+                      <span className="text-xs text-[#DC2626] font-semibold bg-[#FFF5F5] px-2.5 py-1 rounded-md border border-[#FEB2B2] inline-flex items-center gap-1">
+                        <AlertTriangle className="w-3.5 h-3.5" />
+                        No PDF Uploaded
+                      </span>
+                    )}
                   </div>
                 </div>
               </div>
@@ -997,17 +1171,17 @@ export default function TdsRequestsPage() {
               <div className="p-4 border-t border-[#E5E7EB] bg-[#F8FAFA] flex items-center justify-between gap-3">
                 <button
                   type="button"
-                  onClick={() => setDeleteTarget(activeRequest)}
-                  className="px-4 py-2 bg-white hover:bg-[#FFF5F5] border border-[#FEB2B2] text-[#E53E3E] text-xs font-semibold rounded-lg transition-colors cursor-pointer"
+                  onClick={() => setActiveRequest(null)}
+                  className="px-4 py-2 bg-white hover:bg-[#F8FAFA] border border-[#E5E7EB] text-[#475569] text-xs font-semibold rounded-lg transition-colors cursor-pointer"
                 >
-                  Delete Request
+                  Close
                 </button>
 
                 <button
                   type="button"
                   onClick={() => setSendTargetRequest(activeRequest)}
                   disabled={!activeRequest.tdsAvailable}
-                  className="px-5 py-2 bg-[#980e27] hover:bg-[#7A0B1F] disabled:opacity-50 text-white text-xs font-semibold rounded-lg shadow-xs transition-colors cursor-pointer inline-flex items-center gap-2"
+                  className="px-5 py-2 bg-[#980e27] hover:bg-[#7A0B1F] disabled:opacity-50 text-white text-xs font-semibold rounded-lg shadow-xs transition-colors cursor-pointer inline-flex items-center gap-2 disabled:cursor-not-allowed"
                 >
                   <Send className="w-4 h-4" />
                   <span>
@@ -1056,6 +1230,14 @@ export default function TdsRequestsPage() {
                     {sendTargetRequest.customerName} ({sendTargetRequest.company})
                   </span>
                 </div>
+                {sendTargetRequest.location && (
+                  <div className="flex justify-between py-1 border-b border-[#E5E7EB]">
+                    <span className="text-[#718096]">Customer Location:</span>
+                    <span className="font-semibold text-[#172126]">
+                      {sendTargetRequest.location}
+                    </span>
+                  </div>
+                )}
                 <div className="flex justify-between py-1 border-b border-[#E5E7EB]">
                   <span className="text-[#718096]">Requested Product:</span>
                   <span className="font-bold text-[#980e27]">
@@ -1107,75 +1289,7 @@ export default function TdsRequestsPage() {
           </div>
         )}
 
-        {/* ========================================================================= */}
-        {/* 7. DELETE CONFIRMATION MODALS                                            */}
-        {/* ========================================================================= */}
-        {deleteTarget && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-xs">
-            <div className="bg-white rounded-2xl p-6 max-w-md w-full border border-[#E5E7EB] shadow-2xl space-y-4">
-              <div className="w-12 h-12 rounded-full bg-[#FFF5F5] text-[#E53E3E] flex items-center justify-center border border-[#FEB2B2]">
-                <Trash2 className="w-6 h-6" />
-              </div>
-              <div>
-                <h3 className="text-lg font-bold text-[#172126]">Delete TDS Request?</h3>
-                <p className="text-xs text-[#718096] mt-1">
-                  Are you sure you want to delete request reference <strong className="text-[#172126]">&quot;{deleteTarget.referenceNumber}&quot;</strong>? This action cannot be undone.
-                </p>
-              </div>
-              <div className="flex items-center justify-end gap-3 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setDeleteTarget(null)}
-                  className="px-4 py-2 border border-[#E5E7EB] text-xs font-semibold text-[#475569] rounded-lg hover:bg-[#F8FAFA]"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="button"
-                  onClick={handleConfirmSingleDelete}
-                  className="px-4 py-2 bg-[#E53E3E] hover:bg-[#C53030] text-white text-xs font-semibold rounded-lg shadow-xs cursor-pointer"
-                >
-                  Confirm Delete
-                </button>
-              </div>
-            </div>
-          </div>
-        )}
 
-        {/* Bulk Delete Modal */}
-        {isBulkDeleteModalOpen && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-xs">
-            <div className="bg-white rounded-2xl p-6 max-w-md w-full border border-[#E5E7EB] shadow-2xl space-y-4">
-              <div className="w-12 h-12 rounded-full bg-[#FFF5F5] text-[#E53E3E] flex items-center justify-center border border-[#FEB2B2]">
-                <Trash2 className="w-6 h-6" />
-              </div>
-              <div>
-                <h3 className="text-lg font-bold text-[#172126]">
-                  Delete {selectedIds.length} Selected Requests?
-                </h3>
-                <p className="text-xs text-[#718096] mt-1">
-                  Are you sure you want to delete all selected TDS requests?
-                </p>
-              </div>
-              <div className="flex items-center justify-end gap-3 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setIsBulkDeleteModalOpen(false)}
-                  className="px-4 py-2 border border-[#E5E7EB] text-xs font-semibold text-[#475569] rounded-lg hover:bg-[#F8FAFA]"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="button"
-                  onClick={handleConfirmBulkDelete}
-                  className="px-4 py-2 bg-[#E53E3E] hover:bg-[#C53030] text-white text-xs font-semibold rounded-lg shadow-xs cursor-pointer"
-                >
-                  Confirm Bulk Delete
-                </button>
-              </div>
-            </div>
-          </div>
-        )}
 
         {/* ========================================================================= */}
         {/* 8. PUBLIC PRODUCT PAGE REQUEST TDS MODAL DEMO SIMULATION                  */}
@@ -1209,17 +1323,24 @@ export default function TdsRequestsPage() {
                 </div>
               ) : (
                 <form onSubmit={handlePublicDemoSubmit} className="space-y-4 text-xs">
-                  {/* Read-only Requested Product Name */}
-                  <div className="p-3 rounded-xl bg-[#FFF5F7] border border-[#980e27]/20 flex items-center justify-between">
-                    <div>
-                      <span className="text-[10px] text-[#718096] uppercase font-semibold block">
-                        Target Chemical Product
-                      </span>
-                      <span className="text-sm font-bold text-[#980e27]">VULCURE MBT</span>
-                    </div>
-                    <span className="text-[10px] text-[#087F5B] font-semibold bg-[#E6F4EA] px-2 py-0.5 rounded-full">
-                      TDS Available
+                  {/* Target Product Selector / Name */}
+                  <div className="p-3 rounded-xl bg-[#FFF5F7] border border-[#980e27]/20 space-y-2">
+                    <span className="text-[10px] text-[#718096] uppercase font-semibold block">
+                      Target Chemical Product
                     </span>
+                    <select
+                      value={demoFormData.productId}
+                      onChange={(e) => {
+                        const pid = Number(e.target.value);
+                        const pName = pid === 2 ? "VULCURE MBTS" : pid === 1 ? "VULCURE MBT" : "ZIRAM";
+                        setDemoFormData({ ...demoFormData, productId: pid, productName: pName });
+                      }}
+                      className="w-full bg-white border border-[#E5E7EB] rounded-lg px-2.5 py-1.5 text-xs font-bold text-[#980e27] outline-hidden cursor-pointer"
+                    >
+                      <option value={2}>VULCURE MBTS (ID: 2)</option>
+                      <option value={1}>VULCURE MBT (ID: 1)</option>
+                      <option value={24}>ZIRAM (ID: 24)</option>
+                    </select>
                   </div>
 
                   <div className="space-y-1">
@@ -1267,6 +1388,17 @@ export default function TdsRequestsPage() {
                         className="w-full h-9 px-3 bg-white text-xs rounded-lg border border-[#DDE3E0] outline-hidden focus:border-[#980e27]"
                       />
                     </div>
+                  </div>
+
+                  <div className="space-y-1">
+                    <label className="block font-semibold text-[#172126]">Location</label>
+                    <input
+                      type="text"
+                      value={demoFormData.location}
+                      onChange={(e) => setDemoFormData({ ...demoFormData, location: e.target.value })}
+                      placeholder="e.g. Kochi, India"
+                      className="w-full h-9 px-3 bg-white text-xs rounded-lg border border-[#DDE3E0] outline-hidden focus:border-[#980e27]"
+                    />
                   </div>
 
                   <div className="space-y-1">
