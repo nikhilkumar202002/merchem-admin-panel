@@ -21,9 +21,32 @@ const DashboardLayout: React.FC<DashboardLayoutProps> = ({
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
 
   useEffect(() => {
-    if (!isAuthenticated()) {
-      router.replace("/login");
-    }
+    const verifyAuth = () => {
+      if (!isAuthenticated()) {
+        router.replace("/login?expired=daily");
+      }
+    };
+
+    verifyAuth();
+
+    // Check whenever the admin returns to the tab or focuses the window (e.g. next day)
+    const handleVisibilityOrFocus = () => {
+      if (typeof document !== "undefined" && document.visibilityState === "visible") {
+        verifyAuth();
+      }
+    };
+
+    window.addEventListener("visibilitychange", handleVisibilityOrFocus);
+    window.addEventListener("focus", handleVisibilityOrFocus);
+
+    // Periodic check every 60 seconds to detect midnight rollover automatically
+    const timer = setInterval(verifyAuth, 60000);
+
+    return () => {
+      window.removeEventListener("visibilitychange", handleVisibilityOrFocus);
+      window.removeEventListener("focus", handleVisibilityOrFocus);
+      clearInterval(timer);
+    };
   }, [router]);
 
   return (

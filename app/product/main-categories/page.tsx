@@ -34,6 +34,7 @@ import {
   Loader2,
   Package,
   Star,
+  RefreshCw,
 } from "lucide-react";
 
 export interface MainCategoryItem {
@@ -103,28 +104,28 @@ export default function MainCategoriesPage() {
         : [];
 
       if (Array.isArray(rawData) && rawData.length >= 0) {
-        const mapped: MainCategoryItem[] = rawData.map((item: any, idx: number) => ({
-          id: item.id,
-          order: item.sort_order || idx + 1,
-          name: item.name,
-          slug: item.slug,
-          shortDescription: item.short_description || "",
-          description: item.description || item.short_description || "",
-          subcategoryCount: item.subcategories_count !== undefined ? item.subcategories_count : (Array.isArray(item.subcategories) ? item.subcategories.length : 0),
-          productsCount: item.products_count !== undefined ? item.products_count : (Array.isArray(item.products) ? item.products.length : 0),
+        const mapped: MainCategoryItem[] = (rawData as Record<string, unknown>[]).map((item, idx: number) => ({
+          id: (item.id as string | number) || idx + 1,
+          order: (item.sort_order as number) || idx + 1,
+          name: String(item.name || ""),
+          slug: String(item.slug || ""),
+          shortDescription: String(item.short_description || ""),
+          description: String(item.description || item.short_description || ""),
+          subcategoryCount: item.subcategories_count !== undefined ? Number(item.subcategories_count) : (Array.isArray(item.subcategories) ? item.subcategories.length : 0),
+          productsCount: item.products_count !== undefined ? Number(item.products_count) : (Array.isArray(item.products) ? item.products.length : 0),
           status:
             item.status === "active" || item.status === "Active"
               ? "Active"
               : "Inactive",
           createdAt: item.created_at
-            ? new Date(item.created_at).toLocaleDateString()
+            ? new Date(String(item.created_at)).toLocaleDateString()
             : "—",
-          image: formatStorageUrl(item.image_url || item.image || item.image_path),
+          image: formatStorageUrl((item.image_url || item.image || item.image_path) as string | null | undefined),
           isFeatured: Boolean(item.is_featured || item.isFeatured || item.featured),
         }));
         setCategories(mapped);
       }
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error("Fetch product categories error:", err);
       // Fallback stays on initial mock data if API call is unfulfilled
     } finally {
@@ -133,7 +134,9 @@ export default function MainCategoriesPage() {
   };
 
   useEffect(() => {
-    fetchCategories();
+    queueMicrotask(() => {
+      fetchCategories();
+    });
   }, []);
 
   // Calculate Statistics
@@ -328,13 +331,17 @@ export default function MainCategoriesPage() {
         toast.success(`Category "${formData.name}" created successfully!`);
       }
 
-      await fetchCategories();
+      // Close drawer immediately so user returns to table view
       setIsDrawerOpen(false);
-    } catch (err: any) {
+
+      // Trigger table refresh from server
+      await fetchCategories();
+    } catch (err: unknown) {
       console.error("Save category error:", err);
+      const errorObj = err as { message?: string; errors?: Record<string, string[]> };
       const errMsg =
-        err?.message ||
-        (err?.errors ? Object.values(err.errors).flat().join(" ") : null) ||
+        errorObj?.message ||
+        (errorObj?.errors ? Object.values(errorObj.errors).flat().join(" ") : null) ||
         "Failed to save category. Please verify your inputs.";
       setDrawerError(errMsg);
       toast.error(errMsg);
@@ -396,15 +403,30 @@ export default function MainCategoriesPage() {
             </p>
           </div>
 
-          {/* Add Category Button aligned right of heading */}
-          <button
-            type="button"
-            onClick={handleOpenCreateDrawer}
-            className="inline-flex items-center justify-center gap-2 px-4 py-2 bg-[#980e27] hover:bg-[#7A0B1F] active:bg-[#600818] text-white text-xs font-semibold rounded-md transition-all cursor-pointer shadow-xs shrink-0"
-          >
-            <Plus className="w-4 h-4" />
-            Add Category
-          </button>
+          {/* Action buttons Right */}
+          <div className="flex items-center gap-2.5 shrink-0">
+            {/* Table Refresh Button */}
+            <button
+              type="button"
+              onClick={() => fetchCategories()}
+              disabled={isLoading}
+              className="inline-flex items-center justify-center gap-2 px-3.5 py-2 bg-white hover:bg-[#F8FAFA] active:bg-[#F1F3F5] text-[#172126] border border-[#E5E7EB] text-xs font-semibold rounded-md transition-all cursor-pointer shadow-2xs shrink-0 disabled:opacity-60"
+              title="Refresh categories table from server"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 text-[#718096] ${isLoading ? "animate-spin" : ""}`} />
+              <span>Refresh</span>
+            </button>
+
+            {/* Add Category Button aligned right of heading */}
+            <button
+              type="button"
+              onClick={handleOpenCreateDrawer}
+              className="inline-flex items-center justify-center gap-2 px-4 py-2 bg-[#980e27] hover:bg-[#7A0B1F] active:bg-[#600818] text-white text-xs font-semibold rounded-md transition-all cursor-pointer shadow-xs shrink-0"
+            >
+              <Plus className="w-4 h-4" />
+              Add Category
+            </button>
+          </div>
         </div>
 
         {/* ========================================================================= */}
@@ -510,7 +532,7 @@ export default function MainCategoriesPage() {
                 <ArrowUpDown className="w-3.5 h-3.5 text-[#718096]" />
                 <select
                   value={sortBy}
-                  onChange={(e) => setSortBy(e.target.value as any)}
+                  onChange={(e) => setSortBy(e.target.value as "order" | "name" | "subcount")}
                   className="bg-transparent text-xs font-medium text-[#172126] outline-hidden cursor-pointer"
                 >
                   <option value="order">Sort by Order</option>
@@ -537,8 +559,25 @@ export default function MainCategoriesPage() {
         {/* ========================================================================= */}
         {/* 4. MAIN CATEGORIES TABLE                                                  */}
         {/* ========================================================================= */}
-        <div className="bg-white rounded-xl border border-[#E5E7EB] shadow-2xs overflow-hidden">
-          {filteredCategories.length === 0 ? (
+        <div className="bg-white rounded-xl border border-[#E5E7EB] shadow-2xs overflow-hidden relative">
+          {/* Table Refreshing Overlay */}
+          {isLoading && categories.length > 0 && (
+            <div className="absolute inset-0 bg-white/70 backdrop-blur-[1px] z-20 flex items-center justify-center transition-all">
+              <div className="inline-flex items-center gap-2.5 px-4 py-2 bg-white rounded-lg shadow-md border border-[#E5E7EB] text-xs font-semibold text-[#172126]">
+                <Loader2 className="w-4 h-4 text-[#980e27] animate-spin" />
+                <span>Refreshing table...</span>
+              </div>
+            </div>
+          )}
+
+          {isLoading && categories.length === 0 ? (
+            /* Initial Loading State */
+            <div className="p-16 text-center space-y-3">
+              <Loader2 className="w-8 h-8 text-[#980e27] animate-spin mx-auto" />
+              <p className="text-sm font-semibold text-[#172126]">Loading main categories...</p>
+              <p className="text-xs text-[#718096]">Fetching the latest catalogue from server</p>
+            </div>
+          ) : filteredCategories.length === 0 ? (
             /* Empty State */
             <div className="p-12 text-center space-y-4">
               <div className="w-12 h-12 rounded-full bg-[#FFF5F7] text-[#980e27] flex items-center justify-center mx-auto border border-[#980e27]/20">

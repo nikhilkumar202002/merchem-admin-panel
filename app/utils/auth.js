@@ -1,53 +1,8 @@
 import api from "./axios";
 
-// Token storage keys
-const TOKEN_KEY = "auth_token";
-const USER_KEY = "auth_user";
-
-// Helper functions for localStorage
-export const getToken = () => {
-  if (typeof window !== "undefined") {
-    return localStorage.getItem(TOKEN_KEY);
-  }
-  return null;
-};
-
-export const setToken = (token) => {
-  if (typeof window !== "undefined") {
-    localStorage.setItem(TOKEN_KEY, token);
-  }
-};
-
-export const removeToken = () => {
-  if (typeof window !== "undefined") {
-    localStorage.removeItem(TOKEN_KEY);
-    localStorage.removeItem(USER_KEY);
-  }
-};
-
-export const getStoredUser = () => {
-  if (typeof window !== "undefined") {
-    const userStr = localStorage.getItem(USER_KEY);
-    if (userStr) {
-      try {
-        return JSON.parse(userStr);
-      } catch {
-        return null;
-      }
-    }
-  }
-  return null;
-};
-
-export const setStoredUser = (user) => {
-  if (typeof window !== "undefined") {
-    localStorage.setItem(USER_KEY, JSON.stringify(user));
-  }
-};
-
-export const isAuthenticated = () => {
-  return !!getToken();
-};
+// Re-export session storage and daily login management helpers
+export * from "./authSession";
+import { setToken, setStoredUser, removeToken } from "./authSession";
 
 /**
  * Login API

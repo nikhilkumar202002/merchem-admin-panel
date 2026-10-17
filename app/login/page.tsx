@@ -13,6 +13,7 @@ import {
   Loader2,
   AlertCircle,
   CheckCircle2,
+  Clock,
 } from "lucide-react";
 
 export default function LoginPage() {
@@ -24,12 +25,34 @@ export default function LoginPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
+  const [infoMessage, setInfoMessage] = useState("");
   const [isSuccess, setIsSuccess] = useState(false);
 
-  // Auto redirect if already authenticated
+  // Auto redirect if already authenticated for today
   useEffect(() => {
     if (isAuthenticated()) {
       router.replace("/dashboard");
+      return;
+    }
+
+    if (typeof window !== "undefined") {
+      const params = new URLSearchParams(window.location.search);
+      const isDailyExpired = params.get("expired") === "daily";
+      const savedEmail = localStorage.getItem("merchem_remembered_email");
+
+      if (isDailyExpired || savedEmail) {
+        queueMicrotask(() => {
+          if (isDailyExpired) {
+            setInfoMessage(
+              "Your session expired for today. Please log in fresh to continue."
+            );
+          }
+          if (savedEmail) {
+            setEmail(savedEmail);
+            setRememberMe(true);
+          }
+        });
+      }
     }
   }, [router]);
 
@@ -51,20 +74,30 @@ export default function LoginPage() {
     setIsLoading(true);
 
     try {
+      // Remember email if checkbox selected
+      if (typeof window !== "undefined") {
+        if (rememberMe) {
+          localStorage.setItem("merchem_remembered_email", email.trim());
+        } else {
+          localStorage.removeItem("merchem_remembered_email");
+        }
+      }
+
       // Call actual backend authentication API: POST /v1/auth/login
       const { loginApi } = await import("@/app/utils/auth");
-      await loginApi({ email, password });
+      await loginApi({ email: email.trim(), password });
 
       setIsSuccess(true);
 
       // Smooth full navigation into dashboard
       setTimeout(() => {
-        window.location.href = "/dashboard";
+        router.push("/dashboard");
       }, 500);
-    } catch (err: any) {
+    } catch (err: unknown) {
+      const errorObj = err as { message?: string; error?: string };
       const msg =
-        err?.message ||
-        err?.error ||
+        errorObj?.message ||
+        errorObj?.error ||
         "Incorrect login credentials or server unreachable. Please try again.";
       setErrorMessage(msg);
       setIsLoading(false);
@@ -94,6 +127,14 @@ export default function LoginPage() {
             Sign in to access your Merchem management dashboard
           </p>
         </div>
+
+        {/* Info Alert Box (Daily expiry) */}
+        {infoMessage && (
+          <div className="p-3.5 rounded-lg bg-[#EFF6FF] border border-[#BFDBFE] flex items-start gap-3 text-xs text-[#1E40AF]">
+            <Clock className="w-4 h-4 shrink-0 mt-0.5 text-[#2563EB]" />
+            <span className="leading-relaxed font-medium">{infoMessage}</span>
+          </div>
+        )}
 
         {/* Error Alert Box */}
         {errorMessage && (

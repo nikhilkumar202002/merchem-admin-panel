@@ -11,7 +11,9 @@ import api from "./axios";
  */
 export const getProductCategoriesApi = async (params = {}) => {
   try {
-    const response = await api.get("/v1/product-categories", { params });
+    const response = await api.get("/v1/product-categories", {
+      params: { _t: Date.now(), ...params },
+    });
     return response.data;
   } catch (error) {
     throw error.response?.data || error;

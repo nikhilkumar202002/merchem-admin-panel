@@ -1,4 +1,5 @@
 import axios from "axios";
+import { getToken, removeToken } from "./authSession";
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL || "https://api.merchem.com/api";
 
@@ -11,13 +12,20 @@ const api = axios.create({
   timeout: 10000,
 });
 
-// Request Interceptor: Attach bearer token and handle FormData boundary
+// Request Interceptor: Attach bearer token and enforce daily fresh login
 api.interceptors.request.use(
   (config) => {
     if (typeof window !== "undefined") {
-      const token = localStorage.getItem("auth_token");
+      const isAuthEndpoint = config.url?.includes("/auth/login");
+      const token = getToken();
+
       if (token) {
         config.headers.Authorization = `Bearer ${token}`;
+      } else if (!isAuthEndpoint && !window.location.pathname.startsWith("/login")) {
+        // Daily session expired or not authenticated
+        removeToken();
+        window.location.href = "/login?expired=daily";
+        return Promise.reject(new Error("Session expired. Daily fresh login required."));
       }
     }
 
@@ -38,10 +46,9 @@ api.interceptors.response.use(
   (error) => {
     if (error.response?.status === 401) {
       if (typeof window !== "undefined") {
-        localStorage.removeItem("auth_token");
-        localStorage.removeItem("auth_user");
+        removeToken();
         if (!window.location.pathname.startsWith("/login")) {
-          window.location.href = "/login";
+          window.location.href = "/login?expired=daily";
         }
       }
     }
