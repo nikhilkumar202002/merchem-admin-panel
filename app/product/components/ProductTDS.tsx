@@ -145,7 +145,6 @@ const ProductTDS: React.FC<ProductTDSProps> = ({
         onClose();
       }, 1200);
     } catch (err: any) {
-      console.error("Failed to upload TDS document:", err);
       setError(
         err?.message ||
           err?.errors?.tds_document?.[0] ||
@@ -170,7 +169,6 @@ const ProductTDS: React.FC<ProductTDSProps> = ({
         onClose();
       }, 1200);
     } catch (err: any) {
-      console.error("Failed to delete TDS document:", err);
       setError(err?.message || "Failed to delete TDS document.");
       setShowConfirmDelete(false);
     } finally {

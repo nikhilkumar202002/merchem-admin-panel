@@ -309,7 +309,6 @@ export default function TdsRequestsPage() {
         });
       }
     } catch (err: any) {
-      console.warn("Could not fetch TDS requests from API:", err);
       showToast(err?.message || "Could not fetch TDS requests from API");
     } finally {
       setIsLoading(false);
@@ -386,7 +385,6 @@ export default function TdsRequestsPage() {
       showToast(res?.message || `TDS PDF "${sendTargetRequest.tdsFileName}" sent to ${sendTargetRequest.customerEmail}!`);
       await fetchRequests(currentPage, perPage);
     } catch (err: any) {
-      console.error("Send TDS Error:", err);
       const errMsg =
         err?.data?.failure_reason ||
         err?.message ||
@@ -419,7 +417,6 @@ export default function TdsRequestsPage() {
       setDemoSubmitSuccess(res?.message || "TDS Request submitted successfully!");
       await fetchRequests(1, perPage);
     } catch (err: any) {
-      console.warn("Public API submission error:", err);
       showToast(err?.message || "Failed to submit public request.");
     }
 

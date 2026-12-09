@@ -112,8 +112,8 @@ export default function DashboardPage() {
           const data = res.data || res;
           setDashboardData(data);
         }
-      } catch (err) {
-        console.error("Failed to load dashboard API:", err);
+      } catch {
+        // Keep the dashboard data currently shown.
       } finally {
         if (isMounted) setLoading(false);
       }

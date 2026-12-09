@@ -106,8 +106,8 @@ export default function UsersManagementPage() {
         if (isMounted) {
           setUsers(rawList.map(mapApiItemToUserItem));
         }
-      } catch (err) {
-        console.warn("Failed to fetch users list from API:", err);
+      } catch {
+        // Keep the current user list.
       } finally {
         if (isMounted) setIsLoading(false);
       }
@@ -312,7 +312,6 @@ export default function UsersManagementPage() {
         showToast(`Updated user account "${formData.fullName.trim()}"`);
         setIsDrawerOpen(false);
       } catch (err: any) {
-        console.error("Update user API failed:", err);
         if (err?.errors) {
           setFormErrors(err.errors);
         } else {
@@ -353,7 +352,6 @@ export default function UsersManagementPage() {
         showToast(`New user account "${formData.fullName.trim()}" created!`);
         setIsDrawerOpen(false);
       } catch (err: any) {
-        console.error("Create user API failed:", err);
         if (err?.errors) {
           setFormErrors(err.errors);
         } else {
@@ -378,8 +376,8 @@ export default function UsersManagementPage() {
       await updateUserApi(user.id, {
         status: newStatus.toLowerCase(),
       });
-    } catch (err) {
-      console.warn("API status update failed, updating UI state:", err);
+    } catch {
+      // Keep the existing local update when the request fails.
     }
 
     setUsers((prev) =>
@@ -414,8 +412,8 @@ export default function UsersManagementPage() {
 
     try {
       await deleteUserApi(deleteTarget.id);
-    } catch (err) {
-      console.warn("API user deletion failed, updating UI state:", err);
+    } catch {
+      // Keep the existing local deletion when the request fails.
     }
 
     setUsers((prev) => prev.filter((u) => u.id !== deleteTarget.id));
@@ -433,8 +431,8 @@ export default function UsersManagementPage() {
     for (const id of validDeletes) {
       try {
         await deleteUserApi(id);
-      } catch (err) {
-        console.warn(`API bulk delete failed for user ${id}:`, err);
+      } catch {
+        // Continue processing the remaining users.
       }
     }
 

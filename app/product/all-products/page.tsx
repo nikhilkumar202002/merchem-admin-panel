@@ -178,8 +178,8 @@ export default function AllProductsPage() {
       if (Array.isArray(raw)) {
         setMainCategoriesList(raw.map((c: any) => ({ id: c.id, name: c.name })));
       }
-    } catch (err) {
-      console.error("Fetch main categories list error:", err);
+    } catch {
+      // Keep the current main category options.
     }
   };
 
@@ -197,8 +197,8 @@ export default function AllProductsPage() {
         }));
         setSubcategoriesList(mapped);
       }
-    } catch (err) {
-      console.error("Fetch subcategories list error:", err);
+    } catch {
+      // Keep the current subcategory options.
     }
   };
 
@@ -303,8 +303,8 @@ export default function AllProductsPage() {
       } else if (Array.isArray(inactiveRes?.data)) {
         setInactiveCount(inactiveRes.data.length);
       }
-    } catch (err) {
-      console.error("Fetch products error:", err);
+    } catch {
+      // Keep the current product list.
     } finally {
       setIsLoading(false);
     }
@@ -425,8 +425,7 @@ export default function AllProductsPage() {
       toast.success(
         `Product "${target.name}" ${newFeatured ? "marked as featured" : "removed from featured"}`
       );
-    } catch (err) {
-      console.error("Toggle product featured status error:", err);
+    } catch {
       toast.error("Failed to update featured status");
       setProducts((prev) =>
         prev.map((item) => (item.id === id ? { ...item, isFeatured: target.isFeatured } : item))
@@ -455,7 +454,6 @@ export default function AllProductsPage() {
       toast.success("TDS document deleted successfully!");
       fetchProducts();
     } catch (err: any) {
-      console.error("Failed to delete TDS document:", err);
       toast.error(err?.message || "Failed to delete TDS document");
     } finally {
       setIsDeletingTds(false);
@@ -592,7 +590,6 @@ export default function AllProductsPage() {
       await fetchProducts();
       setIsDrawerOpen(false);
     } catch (err: any) {
-      console.error("Save product error:", err);
       const errMsg =
         err?.message ||
         (err?.errors ? Object.values(err.errors).flat().join(" ") : null) ||
@@ -616,8 +613,7 @@ export default function AllProductsPage() {
         await deleteProductApi(targetId);
       }
       toast.success("Product deleted successfully!");
-    } catch (err) {
-      console.error("Delete product error:", err);
+    } catch {
       toast.error("Failed to delete product");
     } finally {
       setProducts((prev) => prev.filter((p) => String(p.id) !== String(targetId)));
@@ -640,8 +636,8 @@ export default function AllProductsPage() {
           fd.append("name", prod.name);
           fd.append("status", status === "Published" ? "active" : "inactive");
           await updateProductApi(id, fd);
-        } catch (err) {
-          console.error("Bulk status update error:", err);
+        } catch {
+          // Continue processing the remaining products.
         }
       }
     }

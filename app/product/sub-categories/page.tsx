@@ -105,8 +105,8 @@ function SubcategoriesContent() {
           setFormData((prev) => ({ ...prev, mainCategoryId: mapped[0].id }));
         }
       }
-    } catch (err) {
-      console.error("Fetch main categories list error:", err);
+    } catch {
+      // Keep the current main category options.
     }
   };
 
@@ -146,8 +146,8 @@ function SubcategoriesContent() {
         }));
         setSubcategories(mapped);
       }
-    } catch (err) {
-      console.error("Fetch subcategories error:", err);
+    } catch {
+      // Keep the current subcategory list.
     } finally {
       setIsLoading(false);
     }
@@ -234,8 +234,8 @@ function SubcategoriesContent() {
         name: target.name,
         status: newStatus.toLowerCase(),
       });
-    } catch (err) {
-      console.error("Toggle subcategory status error:", err);
+    } catch {
+      // Keep the current status when the request fails.
     }
   };
 
@@ -258,8 +258,7 @@ function SubcategoriesContent() {
       toast.success(
         `Subcategory "${target.name}" ${newFeatured ? "marked as featured" : "removed from featured"}`
       );
-    } catch (err) {
-      console.error("Toggle subcategory featured status error:", err);
+    } catch {
       toast.error("Failed to update featured status");
       setSubcategories((prev) =>
         prev.map((item) => (item.id === id ? { ...item, isFeatured: target.isFeatured } : item))
@@ -345,7 +344,6 @@ function SubcategoriesContent() {
       await fetchSubcategories();
       setIsDrawerOpen(false);
     } catch (err: any) {
-      console.error("Save subcategory error:", err);
       const errMsg =
         err?.message ||
         (err?.errors ? Object.values(err.errors).flat().join(" ") : null) ||
@@ -373,8 +371,7 @@ function SubcategoriesContent() {
         await deleteProductSubcategoryApi(deleteTarget.id);
         toast.success(`Subcategory "${deleteTarget.name}" deleted successfully!`);
         await fetchSubcategories();
-      } catch (err) {
-        console.error("Delete subcategory error:", err);
+      } catch {
         toast.error("Failed to delete subcategory");
         setSubcategories((prev) => prev.filter((s) => s.id !== deleteTarget.id));
       } finally {

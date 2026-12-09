@@ -147,8 +147,8 @@ export default function EnquiriesPage() {
       if (Array.isArray(rawList)) {
         setEnquiries(rawList.map(mapApiEnquiryToItem));
       }
-    } catch (err) {
-      console.error("Failed to fetch enquiries:", err);
+    } catch {
+      // Keep the current enquiry list.
     } finally {
       setLoadingEnquiries(false);
     }
@@ -240,8 +240,8 @@ export default function EnquiriesPage() {
     try {
       const apiStatus = newStatus.toLowerCase().replace(" ", "_");
       await updateEnquiryStatusApi(id, { status: apiStatus });
-    } catch (err) {
-      console.error("Failed to update status on API:", err);
+    } catch {
+      // Keep the existing local status update when the request fails.
     }
 
     setEnquiries((prev) =>
@@ -325,8 +325,8 @@ export default function EnquiriesPage() {
     if (!deleteTarget) return;
     try {
       await deleteEnquiryApi(deleteTarget.id);
-    } catch (err) {
-      console.error("Failed to delete enquiry from API:", err);
+    } catch {
+      // Keep the existing local deletion when the request fails.
     }
     setEnquiries((prev) => prev.filter((e) => e.id !== deleteTarget.id));
     setSelectedIds((prev) => prev.filter((id) => id !== deleteTarget.id));

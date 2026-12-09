@@ -160,8 +160,8 @@ const Header: React.FC<HeaderProps> = ({
             : 0;
         setUnreadCount(count);
       }
-    } catch (err) {
-      console.error("Failed to fetch notifications:", err);
+    } catch {
+      // Keep the current notifications.
     } finally {
       setLoadingNotifications(false);
     }
@@ -192,8 +192,8 @@ const Header: React.FC<HeaderProps> = ({
         prev.map((n) => (String(n.id) === String(id) ? { ...n, unread: false } : n))
       );
       setUnreadCount((prev) => Math.max(0, prev - 1));
-    } catch (err) {
-      console.error("Failed to mark notification read:", err);
+    } catch {
+      // Keep the current read status when the request fails.
     }
   };
 
@@ -203,8 +203,8 @@ const Header: React.FC<HeaderProps> = ({
       await markAllNotificationsAsReadApi();
       setNotificationsList((prev) => prev.map((n) => ({ ...n, unread: false })));
       setUnreadCount(0);
-    } catch (err) {
-      console.error("Failed to mark all notifications read:", err);
+    } catch {
+      // Keep the current read statuses when the request fails.
     }
   };
 
@@ -221,8 +221,8 @@ const Header: React.FC<HeaderProps> = ({
       if (targetNotif?.unread) {
         setUnreadCount((prev) => Math.max(0, prev - 1));
       }
-    } catch (err) {
-      console.error("Failed to delete notification:", err);
+    } catch {
+      // Keep the current notifications when the request fails.
     }
   };
 

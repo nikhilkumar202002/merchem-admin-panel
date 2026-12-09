@@ -125,8 +125,7 @@ export default function MainCategoriesPage() {
         }));
         setCategories(mapped);
       }
-    } catch (err: unknown) {
-      console.error("Fetch product categories error:", err);
+    } catch {
       // Fallback stays on initial mock data if API call is unfulfilled
     } finally {
       setIsLoading(false);
@@ -213,8 +212,7 @@ export default function MainCategoriesPage() {
       fd.append("status", newStatus.toLowerCase());
       await updateProductCategoryApi(id, fd);
       toast.success(`Category status updated to ${newStatus}`);
-    } catch (err) {
-      console.error("Toggle status error:", err);
+    } catch {
       toast.error("Failed to update category status");
     }
   };
@@ -239,8 +237,7 @@ export default function MainCategoriesPage() {
       toast.success(
         `Main Category "${target.name}" ${newFeatured ? "marked as featured" : "removed from featured"}`
       );
-    } catch (err) {
-      console.error("Toggle featured status error:", err);
+    } catch {
       toast.error("Failed to update featured status");
       setCategories((prev) =>
         prev.map((item) => (item.id === id ? { ...item, isFeatured: target.isFeatured } : item))
@@ -337,7 +334,6 @@ export default function MainCategoriesPage() {
       // Trigger table refresh from server
       await fetchCategories();
     } catch (err: unknown) {
-      console.error("Save category error:", err);
       const errorObj = err as { message?: string; errors?: Record<string, string[]> };
       const errMsg =
         errorObj?.message ||
@@ -367,8 +363,7 @@ export default function MainCategoriesPage() {
         await deleteProductCategoryApi(deleteTarget.id);
         toast.success(`Category "${deleteTarget.name}" deleted successfully!`);
         await fetchCategories();
-      } catch (err) {
-        console.error("Delete category error:", err);
+      } catch {
         toast.error("Failed to delete category");
         setCategories((prev) => prev.filter((c) => c.id !== deleteTarget.id));
       } finally {

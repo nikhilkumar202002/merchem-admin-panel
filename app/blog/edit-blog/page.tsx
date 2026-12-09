@@ -2,11 +2,11 @@
 
 import React, { useState, useEffect, Suspense } from "react";
 import Link from "next/link";
-import Image from "next/image";
+import FeaturedImageField, { type FeaturedImageSelection } from "../FeaturedImageField";
 import { useRouter, useSearchParams } from "next/navigation";
 import DashboardLayout from "../../component/layout/Layout";
 import BreadCrumbs from "../../component/common/BreadCrumbs";
-import { getBlogByIdApi, updateBlogApi } from "../../utils/blog";
+import { getBlogByIdApi, getFeaturedImageUrl, updateBlogApi } from "../../utils/blog";
 import { getStoredUser, getMeApi } from "../../utils/auth";
 import {
   FileText,
@@ -21,7 +21,6 @@ import {
   ImageIcon,
   Undo,
   Redo,
-  Upload,
   CheckCircle2,
   Globe,
   Calendar,
@@ -56,8 +55,9 @@ function EditBlogContent() {
   const [content, setContent] = useState("");
 
   // Featured Image State
-  const [featuredImage, setFeaturedImage] = useState<string | null>(null);
-  const [featuredImageFile, setFeaturedImageFile] = useState<File | null>(null);
+  const [savedImage, setSavedImage] = useState<string | null>(null);
+  const [removeSavedImage, setRemoveSavedImage] = useState(false);
+  const [imageSelection, setImageSelection] = useState<FeaturedImageSelection | null>(null);
   const [imageAltText, setImageAltText] = useState("");
 
   // Publishing Settings State
@@ -107,7 +107,6 @@ function EditBlogContent() {
       setFetchError(null);
       try {
         const res: any = await getBlogByIdApi(targetId);
-        console.log("Fetched Blog Details:", res);
 
         // Safely extract blog object from API response
         const data = res?.data?.data || res?.data || res?.blog || res;
@@ -128,8 +127,10 @@ function EditBlogContent() {
 
           setIsFeatured(Boolean(data.is_featured ?? data.isFeatured ?? data.featured));
 
-          const imgUrl = data.featured_image_url || data.featured_image || data.image || data.thumbnail || null;
-          setFeaturedImage(imgUrl);
+          const imgUrl = getFeaturedImageUrl(data) || data.image || data.thumbnail || null;
+          setSavedImage(imgUrl);
+          setImageSelection(null);
+          setRemoveSavedImage(false);
           setImageAltText(data.image_alt_text || data.alt_text || "");
 
           const pubAt = data.published_at || data.publication_date;
@@ -154,7 +155,6 @@ function EditBlogContent() {
           setFetchError("Blog post data not found in response.");
         }
       } catch (err: any) {
-        console.error("Failed to load blog details:", err);
         setFetchError(err?.message || "Failed to load blog post from server.");
       } finally {
         setIsFetching(false);
@@ -167,16 +167,6 @@ function EditBlogContent() {
   // Handle Title input change
   const handleTitleChange = (val: string) => {
     setTitle(val);
-  };
-
-  // Handle Image Upload
-  const handleImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (file) {
-      setFeaturedImageFile(file);
-      const imageUrl = URL.createObjectURL(file);
-      setFeaturedImage(imageUrl);
-    }
   };
 
   // Submit Handler connected to backend PUT /v1/blogs/:id API
@@ -218,17 +208,25 @@ function EditBlogContent() {
         formData.append("image_alt_text", imageAltText.trim());
       }
 
-      if (featuredImageFile) {
-        formData.append("featured_image", featuredImageFile);
+      if (imageSelection) {
+        formData.append("featured_image", imageSelection.file);
+      } else if (removeSavedImage) {
+        formData.append("featured_image", "null");
       }
 
       if (status === "Scheduled" && publishDate) {
         formData.append("published_at", publishDate);
       }
 
-      const res: any = await updateBlogApi(targetId, formData);
+      const res = await updateBlogApi(targetId, formData);
 
       if (res?.success || res?.data) {
+        const uploadedImage = getFeaturedImageUrl(res.data);
+        if (imageSelection && (!uploadedImage || uploadedImage === savedImage)) {
+          setErrorAlert("The featured image upload did not finish. Choose a smaller image and save again.");
+          return;
+        }
+
         const actionText = publishMode ? "updated and published successfully!" : "updated and saved as draft!";
         setSuccessAlert(`Blog article "${title}" ${actionText}`);
         setTimeout(() => {
@@ -559,79 +557,17 @@ function EditBlogContent() {
           {/* RIGHT COLUMN — SETTINGS & SEO (30% / 4 Cols on lg)                       */}
           {/* ======================================================================= */}
           <div className="lg:col-span-4 space-y-6">
-            {/* Card 1: Featured Image */}
-            <div className="bg-white rounded-xl border border-[#E5E7EB] shadow-2xs p-5 space-y-4">
-              <h2 className="text-sm font-bold text-[#172126] uppercase tracking-wider flex items-center gap-2">
-                <ImageIcon className="w-4 h-4 text-[#980e27]" />
-                <span>Featured Image</span>
-              </h2>
-
-              {featuredImage ? (
-                /* Image Preview Mode */
-                <div className="space-y-3">
-                  <div className="relative w-full h-40 rounded-xl overflow-hidden border border-[#E5E7EB]">
-                    <Image
-                      src={featuredImage}
-                      alt="Featured image preview"
-                      fill
-                      className="object-cover"
-                    />
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <label className="flex-1 text-center py-1.5 px-3 bg-[#F8FAFA] hover:bg-[#FFF5F7] hover:text-[#980e27] border border-[#E5E7EB] rounded-lg text-xs font-semibold text-[#475569] cursor-pointer transition-colors">
-                      Replace Image
-                      <input
-                        type="file"
-                        accept="image/*"
-                        onChange={handleImageUpload}
-                        className="hidden"
-                      />
-                    </label>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setFeaturedImage(null);
-                        setFeaturedImageFile(null);
-                      }}
-                      className="py-1.5 px-3 bg-white hover:bg-[#FFF5F5] border border-[#FEB2B2] text-[#E53E3E] rounded-lg text-xs font-semibold transition-colors cursor-pointer"
-                    >
-                      Remove
-                    </button>
-                  </div>
-                </div>
-              ) : (
-                /* Upload Dropzone Mode */
-                <label className="block p-6 rounded-xl border-2 border-dashed border-[#DDE3E0] hover:border-[#980e27] bg-[#F8FAFA] hover:bg-[#FFF5F7]/30 text-center cursor-pointer transition-all">
-                  <Upload className="w-6 h-6 text-[#980e27] mx-auto mb-2" />
-                  <span className="text-xs font-semibold text-[#172126] block">
-                    Drag and drop an image here
-                  </span>
-                  <span className="text-[11px] text-[#718096] block mt-0.5">
-                    or browse files (JPG, PNG, WebP)
-                  </span>
-                  <input
-                    type="file"
-                    accept="image/*"
-                    onChange={handleImageUpload}
-                    className="hidden"
-                  />
-                </label>
-              )}
-
-              {/* Alt Text Field */}
-              <div className="space-y-1 pt-1">
-                <label className="block text-[11px] font-semibold text-[#718096] uppercase">
-                  Image Alt Text
-                </label>
-                <input
-                  type="text"
-                  value={imageAltText}
-                  onChange={(e) => setImageAltText(e.target.value)}
-                  placeholder="Describe image for accessibility & SEO"
-                  className="w-full h-8 px-3 bg-white text-xs text-[#172126] rounded-md border border-[#DDE3E0] outline-hidden focus:border-[#980e27]"
-                />
-              </div>
-            </div>
+            <FeaturedImageField
+              savedImage={removeSavedImage ? null : savedImage}
+              selection={imageSelection}
+              onSelect={setImageSelection}
+              onRemove={() => {
+                setImageSelection(null);
+                setRemoveSavedImage(Boolean(savedImage));
+              }}
+              altText={imageAltText}
+              onAltTextChange={setImageAltText}
+            />
 
             {/* Card 2: Publishing Settings */}
             <div className="bg-white rounded-xl border border-[#E5E7EB] shadow-2xs p-5 space-y-4">

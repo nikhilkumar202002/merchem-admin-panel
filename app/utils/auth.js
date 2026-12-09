@@ -64,8 +64,8 @@ export const getMeApi = async () => {
 export const logoutApi = async () => {
   try {
     await api.post("/v1/auth/logout");
-  } catch (error) {
-    console.error("Logout API error:", error);
+  } catch {
+    // Clear the local session even if the server request fails.
   } finally {
     removeToken();
   }

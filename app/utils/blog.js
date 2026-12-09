@@ -1,6 +1,16 @@
 import api from "./axios";
 
 /**
+ * @typedef {{featured_image_url?: string|null, featured_image?: string|null}} BlogImageFields
+ * @typedef {BlogImageFields & {id?: number|string}} SavedBlog
+ * @typedef {{success?: boolean, message?: string, data?: SavedBlog}} BlogSaveResponse
+ */
+
+/** @param {BlogImageFields|null|undefined} blog */
+export const getFeaturedImageUrl = (blog) =>
+  blog?.featured_image_url || blog?.featured_image || null;
+
+/**
  * Fetch all blogs (Paginated & Filterable)
  * GET /v1/blogs?search=rubber&status=published&page=1&per_page=20
  * 
@@ -37,7 +47,7 @@ export const getBlogByIdApi = async (id) => {
  * POST /v1/blogs
  * 
  * @param {Object|FormData} data - Blog data payload (title, slug, excerpt, content, status, featured_image, etc.)
- * @returns {Promise<Object>} { success, message, data: { ...createdBlog } }
+ * @returns {Promise<BlogSaveResponse>}
  */
 export const createBlogApi = async (data) => {
   try {
@@ -54,7 +64,7 @@ export const createBlogApi = async (data) => {
  * 
  * @param {number|string} id - Blog ID
  * @param {Object|FormData} data - Updated blog data
- * @returns {Promise<Object>} { success, message, data: { ...updatedBlog } }
+ * @returns {Promise<BlogSaveResponse>}
  */
 export const updateBlogApi = async (id, data) => {
   try {

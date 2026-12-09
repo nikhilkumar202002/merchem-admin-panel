@@ -62,7 +62,6 @@ const ProductView: React.FC<ProductViewProps> = ({
           setProduct(data);
         }
       } catch (err: any) {
-        console.error("Failed to fetch product details:", err);
         setError(
           err?.message || "Failed to load fresh product details from server."
         );

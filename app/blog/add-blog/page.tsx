@@ -2,11 +2,11 @@
 
 import React, { useState, useEffect } from "react";
 import Link from "next/link";
-import Image from "next/image";
+import FeaturedImageField, { type FeaturedImageSelection } from "../FeaturedImageField";
 import { useRouter } from "next/navigation";
 import DashboardLayout from "../../component/layout/Layout";
 import BreadCrumbs from "../../component/common/BreadCrumbs";
-import { createBlogApi } from "../../utils/blog";
+import { createBlogApi, getFeaturedImageUrl, updateBlogApi } from "../../utils/blog";
 import { getStoredUser, getMeApi } from "../../utils/auth";
 import {
   FileText,
@@ -21,7 +21,6 @@ import {
   ImageIcon,
   Undo,
   Redo,
-  Upload,
   CheckCircle2,
   Globe,
   Calendar,
@@ -62,8 +61,7 @@ export default function AddBlogPage() {
   const [content, setContent] = useState("");
 
   // Featured Image State
-  const [featuredImage, setFeaturedImage] = useState<string | null>(null);
-  const [featuredImageFile, setFeaturedImageFile] = useState<File | null>(null);
+  const [imageSelection, setImageSelection] = useState<FeaturedImageSelection | null>(null);
   const [imageAltText, setImageAltText] = useState("");
 
   // Publishing Settings State
@@ -74,6 +72,7 @@ export default function AddBlogPage() {
 
   // UI Feedback States
   const [isSaving, setIsSaving] = useState(false);
+  const [savedBlogId, setSavedBlogId] = useState<number | string | null>(null);
   const [successAlert, setSuccessAlert] = useState<string | null>(null);
   const [errorAlert, setErrorAlert] = useState<string | null>(null);
 
@@ -86,16 +85,6 @@ export default function AddBlogPage() {
       .replace(/[^a-z0-9 -]/g, "")
       .replace(/\s+/g, "-");
     setSlug(autoSlug);
-  };
-
-  // Handle Image Upload
-  const handleImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (file) {
-      setFeaturedImageFile(file);
-      const imageUrl = URL.createObjectURL(file);
-      setFeaturedImage(imageUrl);
-    }
   };
 
   // Submit Handler connected to backend POST /v1/blogs API
@@ -126,13 +115,21 @@ export default function AddBlogPage() {
       formData.append("category", category);
       formData.append("is_featured", isFeatured ? "1" : "0");
 
-      if (featuredImageFile) {
-        formData.append("featured_image", featuredImageFile);
+      if (imageSelection) {
+        formData.append("featured_image", imageSelection.file);
       }
 
-      const res: any = await createBlogApi(formData);
+      const res = savedBlogId === null
+        ? await createBlogApi(formData)
+        : await updateBlogApi(savedBlogId, formData);
 
       if (res?.success || res?.data) {
+        if (imageSelection && !getFeaturedImageUrl(res.data)) {
+          setSavedBlogId(res.data?.id ?? savedBlogId);
+          setErrorAlert("The article was saved without its featured image. Choose a smaller image and save again to attach it.");
+          return;
+        }
+
         const actionText = publishMode ? "published successfully!" : "saved as draft!";
         setSuccessAlert(`Blog article "${title}" ${actionText}`);
         setTimeout(() => {
@@ -424,76 +421,13 @@ export default function AddBlogPage() {
           {/* RIGHT COLUMN — SETTINGS & SEO (30% / 4 Cols on lg)                       */}
           {/* ======================================================================= */}
           <div className="lg:col-span-4 space-y-6">
-            {/* Card 1: Featured Image */}
-            <div className="bg-white rounded-xl border border-[#E5E7EB] shadow-2xs p-5 space-y-4">
-              <h2 className="text-sm font-bold text-[#172126] uppercase tracking-wider flex items-center gap-2">
-                <ImageIcon className="w-4 h-4 text-[#980e27]" />
-                <span>Featured Image</span>
-              </h2>
-
-              {featuredImage ? (
-                /* Image Preview Mode */
-                <div className="space-y-3">
-                  <div className="relative w-full h-40 rounded-xl overflow-hidden border border-[#E5E7EB]">
-                    <Image
-                      src={featuredImage}
-                      alt="Featured image preview"
-                      fill
-                      className="object-cover"
-                    />
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <label className="flex-1 text-center py-1.5 px-3 bg-[#F8FAFA] hover:bg-[#FFF5F7] hover:text-[#980e27] border border-[#E5E7EB] rounded-lg text-xs font-semibold text-[#475569] cursor-pointer transition-colors">
-                      Replace Image
-                      <input
-                        type="file"
-                        accept="image/*"
-                        onChange={handleImageUpload}
-                        className="hidden"
-                      />
-                    </label>
-                    <button
-                      type="button"
-                      onClick={() => setFeaturedImage(null)}
-                      className="py-1.5 px-3 bg-white hover:bg-[#FFF5F5] border border-[#FEB2B2] text-[#E53E3E] rounded-lg text-xs font-semibold transition-colors cursor-pointer"
-                    >
-                      Remove
-                    </button>
-                  </div>
-                </div>
-              ) : (
-                /* Upload Dropzone Mode */
-                <label className="block p-6 rounded-xl border-2 border-dashed border-[#DDE3E0] hover:border-[#980e27] bg-[#F8FAFA] hover:bg-[#FFF5F7]/30 text-center cursor-pointer transition-all">
-                  <Upload className="w-6 h-6 text-[#980e27] mx-auto mb-2" />
-                  <span className="text-xs font-semibold text-[#172126] block">
-                    Drag and drop an image here
-                  </span>
-                  <span className="text-[11px] text-[#718096] block mt-0.5">
-                    or browse files (JPG, PNG, WebP)
-                  </span>
-                  <input
-                    type="file"
-                    accept="image/*"
-                    onChange={handleImageUpload}
-                    className="hidden"
-                  />
-                </label>
-              )}
-
-              {/* Alt Text Field */}
-              <div className="space-y-1 pt-1">
-                <label className="block text-[11px] font-semibold text-[#718096] uppercase">
-                  Image Alt Text
-                </label>
-                <input
-                  type="text"
-                  value={imageAltText}
-                  onChange={(e) => setImageAltText(e.target.value)}
-                  placeholder="Describe image for accessibility & SEO"
-                  className="w-full h-8 px-3 bg-white text-xs text-[#172126] rounded-md border border-[#DDE3E0] outline-hidden focus:border-[#980e27]"
-                />
-              </div>
-            </div>
+            <FeaturedImageField
+              selection={imageSelection}
+              onSelect={setImageSelection}
+              onRemove={() => setImageSelection(null)}
+              altText={imageAltText}
+              onAltTextChange={setImageAltText}
+            />
 
             {/* Card 2: Publishing Settings */}
             <div className="bg-white rounded-xl border border-[#E5E7EB] shadow-2xs p-5 space-y-4">

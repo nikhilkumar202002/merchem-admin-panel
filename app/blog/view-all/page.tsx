@@ -5,7 +5,7 @@ import Link from "next/link";
 import Image from "next/image";
 import DashboardLayout from "../../component/layout/Layout";
 import BreadCrumbs from "../../component/common/BreadCrumbs";
-import { getBlogsApi, deleteBlogApi } from "../../utils/blog";
+import { getBlogsApi, getFeaturedImageUrl, deleteBlogApi } from "../../utils/blog";
 import {
   Newspaper,
   CheckCircle2,
@@ -69,12 +69,11 @@ export default function AllBlogsPage() {
         isFeatured: Boolean(b.is_featured),
         publicationDate: b.published_at ? new Date(b.published_at).toLocaleDateString("en-GB", { day: '2-digit', month: 'short', year: 'numeric' }) : "Not published",
         lastUpdated: b.updated_at ? new Date(b.updated_at).toLocaleDateString("en-GB", { day: '2-digit', month: 'short', year: 'numeric' }) : "Recently",
-        thumbnail: b.featured_image_url || b.featured_image || undefined,
+        thumbnail: getFeaturedImageUrl(b) ?? undefined,
         views: b.views || 0,
       }));
       setBlogs(mapped);
     } catch (err: any) {
-      console.error("Failed to load blogs:", err);
       setErrorMsg(err.message || "Failed to load blogs from server.");
     } finally {
       setIsLoading(false);
@@ -184,7 +183,6 @@ export default function AllBlogsPage() {
         setBlogs((prev) => prev.filter((b) => b.id !== deleteTarget.id));
         setSelectedBlogIds((prev) => prev.filter((id) => id !== deleteTarget.id));
       } catch (err: any) {
-        console.error("Failed to delete blog:", err);
         alert(err.message || "Failed to delete blog article.");
       } finally {
         setDeleteTarget(null);
